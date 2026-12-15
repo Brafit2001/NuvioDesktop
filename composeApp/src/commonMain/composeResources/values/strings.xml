@@ -1755,6 +1755,7 @@
     <string name="home_load_failed_title">Couldn’t load Home</string>
     <string name="home_movie_audio">Choose audio language</string>
     <string name="home_movie_no_audio">No playable sources report an audio language.</string>
+    <string name="home_movie_audio_unverified">Could not confirm an audio track in %1$s. Go back and choose another source.</string>
     <string name="home_movie_streams">Choose source</string>
     <string name="home_view_details">View Details</string>
     <string name="meta_section_actions_description">Play and save controls.</string>

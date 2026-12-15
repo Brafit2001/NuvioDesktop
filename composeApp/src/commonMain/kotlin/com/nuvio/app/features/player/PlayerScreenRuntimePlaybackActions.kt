@@ -102,6 +102,8 @@ internal val PlayerScreenRuntime.playbackSession: WatchProgressPlaybackSession
         lastStreamTitle = activeStreamTitle,
         lastStreamSubtitle = activeStreamSubtitle,
         pauseDescription = activePauseDescription,
+        // Manual track changes are already restored by PlayerTrackPreferenceStorage.
+        lastAudioLanguage = args.quickPlayLanguage?.takeIf { preferredAudioSelectionApplied && !isUserExplicitAudioSelection },
         lastSourceUrl = activeSourceUrl.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) },
     )
 

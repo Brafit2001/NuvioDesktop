@@ -19,9 +19,24 @@ internal val PlayerScreenRuntime.preferredAudioLanguageTargets: List<String>
     )
 
 internal fun movieAudioTrackIndex(tracks: List<AudioTrack>, language: String): Int {
-    val exact = tracks.indexOfFirst { normalizeLanguageCode(it.language) == language }
-    return if (exact >= 0) exact else findPreferredAudioTrackIndex(tracks, listOf(language))
+    val tagged = tracks.map { track ->
+        val code = normalizeLanguageCode(track.language)?.takeUnless { it == "und" || it == "unknown" }
+        val identified = code ?: normalizeLanguageCode(track.label)
+        SubtitleLanguageMatching.detectTrackLanguageVariant(identified, track.label, track.id)
+    }
+    val exact = tagged.indexOf(language)
+    if (exact >= 0) return tracks[exact].index
+    val compatible = tagged.indexOfFirst { languageMatchesPreference(it, language) }
+    if (compatible >= 0) return tracks[compatible].index
+    return tracks.firstOrNull {
+        val code = normalizeLanguageCode(it.language)
+        (code == null || code == "und" || code == "unknown") && audioTrackMatchesLanguage(it, language)
+    }?.index ?: -1
 }
+
+internal val PlayerScreenRuntime.awaitingMovieAudio: Boolean
+    get() = args.quickPlayLanguage != null && !initialLoadCompleted && activeSourceUrl == autoSelectedSourceUrl &&
+        !isUserExplicitAudioSelection && (playerControllerSourceUrl != activeSourceUrl || !preferredAudioSelectionApplied)
 
 internal data class AppliedAudioPreferences(
     val controller: PlayerEngineController,
@@ -37,14 +52,21 @@ internal fun PlayerScreenRuntime.applyPreferredAudioTrack(targets: List<String>)
         languages = targets,
         tracks = audioTracks.map { it.copy(isSelected = false) },
     )
-    if (appliedAudioPreferences != preferences) {
-        val index = args.quickPlayLanguage?.let { movieAudioTrackIndex(audioTracks, it) } ?: -1
-        if (index >= 0) {
-            controller.selectAudioTrack(index)
-            selectedAudioIndex = index
-        } else {
-            controller.applyAudioLanguagePreferences(targets)
+    val language = args.quickPlayLanguage
+    if (language != null && activeSourceUrl == autoSelectedSourceUrl) {
+        val tracks = serverAudioTracks.ifEmpty { audioTracks }
+        val index = movieAudioTrackIndex(tracks, language)
+        // Selecting a track is asynchronous. Only the engine can confirm which one is active.
+        preferredAudioSelectionApplied = index >= 0 && tracks.any { it.index == index && it.isSelected }
+        if (!preferredAudioSelectionApplied && appliedAudioPreferences != preferences && serverAudioTracks.isEmpty()) {
+            if (index >= 0) controller.selectAudioTrack(index)
+            else if (tracks.isEmpty()) controller.applyAudioLanguagePreferences(targets)
         }
+        appliedAudioPreferences = preferences
+        return
+    }
+    if (appliedAudioPreferences != preferences) {
+        controller.applyAudioLanguagePreferences(targets)
         appliedAudioPreferences = preferences
         preferredAudioSelectionApplied = false
     } else {

@@ -6,6 +6,7 @@ import com.nuvio.app.features.debrid.DebridStreamQuality
 import com.nuvio.app.features.player.countryToLanguageCode
 import com.nuvio.app.features.player.languageLabelResForCode
 import com.nuvio.app.features.player.normalizeLanguageCode
+import com.nuvio.app.features.watchprogress.WatchProgressEntry
 
 internal data class MovieAudioChoice(
     val language: String,
@@ -17,12 +18,11 @@ private val lowQuality = setOf(
     DebridStreamQuality.CAM, DebridStreamQuality.TS, DebridStreamQuality.TC, DebridStreamQuality.SCR,
 )
 
-internal fun movieAudioChoices(
+private fun readyPlaybackSources(
     streams: List<StreamItem>,
     settings: DebridSettings,
     p2pEnabled: Boolean,
-    movieTitle: String,
-): List<MovieAudioChoice> {
+): List<StreamItem> {
     val ready = StreamAutoPlaySelector.evaluateAutoPlayStream(
         streams = streams,
         mode = StreamAutoPlayMode.FIRST_STREAM,
@@ -34,10 +34,43 @@ internal fun movieAudioChoices(
         debridEnabled = settings.canResolvePlayableLinks,
         activeResolverProviderId = settings.activeResolverProviderId,
     ).readyStreams
-    val preferences = DebridStreamMetadata.effectivePreferences(settings)
-    val ranked = ready.filterNot {
+    return ready.filterNot {
         it.shouldOpenExternally || (it.needsLocalDebridResolve && !it.isCachedDebridTorrentStream && !p2pEnabled)
-    }.map { it to DebridStreamMetadata.facts(it, preferences) }
+    }
+}
+
+/** Refresh the link and its headers from the add-on, keeping the previous release first. */
+internal fun resumePlaybackSources(
+    streams: List<StreamItem>,
+    settings: DebridSettings,
+    p2pEnabled: Boolean,
+    previous: WatchProgressEntry?,
+    title: String,
+): List<StreamItem> {
+    val ready = readyPlaybackSources(streams, settings, p2pEnabled)
+    val same = previous?.let { saved ->
+        ready.firstOrNull { it.playableDirectUrl != null && it.playableDirectUrl == saved.lastSourceUrl }
+            ?: ready.firstOrNull {
+                it.addonId == saved.providerAddonId && !saved.lastStreamSubtitle.isNullOrBlank() &&
+                    it.streamSubtitle?.lineSequence()?.firstOrNull() == saved.lastStreamSubtitle.lineSequence().firstOrNull()
+            }
+    }
+    val language = previous?.lastAudioLanguage
+    val matches = if (language == null) emptyList() else {
+        movieAudioChoices(streams, settings, p2pEnabled, title).firstOrNull { it.language == language }?.streams.orEmpty()
+    }
+    return (listOfNotNull(same) + matches + ready).distinct()
+}
+
+internal fun movieAudioChoices(
+    streams: List<StreamItem>,
+    settings: DebridSettings,
+    p2pEnabled: Boolean,
+    movieTitle: String,
+): List<MovieAudioChoice> {
+    val ready = readyPlaybackSources(streams, settings, p2pEnabled)
+    val preferences = DebridStreamMetadata.effectivePreferences(settings)
+    val ranked = ready.map { it to DebridStreamMetadata.facts(it, preferences) }
         .sortedWith(compareBy({ it.second.quality in lowQuality }, { it.second.resolutionRank },
             { it.second.qualityRank }, { it.first.playableDirectUrl == null }))
     val titlePattern = movieTitle.split(Regex("""[^\p{L}\d]+""")).filter(String::isNotEmpty)
@@ -58,6 +91,12 @@ internal fun movieAudioChoices(
         }
     }
     return choices.map { (code, sources) -> MovieAudioChoice(code, resolutions.getValue(code), sources) }
+        .sortedBy { when (it.language) {
+            "en" -> 0
+            "es" -> 1
+            "es-419" -> 2
+            else -> 3
+        } }
 }
 
 private val flag = Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}")

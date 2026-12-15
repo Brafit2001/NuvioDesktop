@@ -61,6 +61,7 @@ data class WatchProgressEntry(
     val lastStreamSubtitle: String? = null,
     val pauseDescription: String? = null,
     val lastSourceUrl: String? = null,
+    val lastAudioLanguage: String? = null,
     val isCompleted: Boolean = false,
     val progressPercent: Float? = null,
     val source: String = WatchProgressSourceLocal,
@@ -202,6 +203,7 @@ data class WatchProgressPlaybackSession(
     val lastStreamSubtitle: String? = null,
     val pauseDescription: String? = null,
     val lastSourceUrl: String? = null,
+    val lastAudioLanguage: String? = null,
 )
 
 data class ContinueWatchingItem(

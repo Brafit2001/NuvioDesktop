@@ -20,6 +20,7 @@ data class StreamLaunch(
     val manualSelection: Boolean = false,
     val startFromBeginning: Boolean = false,
     val quickPlayLanguage: String? = null,
+    val resumePrevious: Boolean = false,
 )
 
 object StreamLaunchStore {

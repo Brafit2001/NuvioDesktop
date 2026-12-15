@@ -1075,6 +1075,8 @@ internal fun MainAppContent(
                 return
             }
 
+            val resumePrevious = isDesktop && !manualSelection && !startFromBeginning &&
+                (targetResumePositionMs > 0L || (targetResumeProgressFraction ?: 0f) > 0f)
             val streamLaunchId = StreamLaunchStore.put(
                 StreamLaunch(
                     profileId = activePlaybackProfileId,
@@ -1093,7 +1095,8 @@ internal fun MainAppContent(
                     pauseDescription = pauseDescription,
                     resumePositionMs = if (startFromBeginning) 0L else resumePositionMs,
                     resumeProgressFraction = targetResumeProgressFraction,
-                    manualSelection = manualSelection,
+                    resumePrevious = resumePrevious,
+                    manualSelection = manualSelection || resumePrevious,
                     startFromBeginning = startFromBeginning,
                 ),
             )
@@ -1563,11 +1566,18 @@ internal fun MainAppContent(
                             AppTabActions(
                                 onCatalogClick = onCatalogClick,
                                 onPosterClick = { meta ->
-                                    if (quickPlayHome && meta.type == "movie" && ServerCatalog.collectionTarget(meta) == null) {
-                                        PosterZoomAnchorHolder.consume()
-                                        quickMovie = meta.movieLaunch(activePlaybackProfileId)
-                                    } else {
-                                        navController.openPreview(meta)
+                                    val quickPlay = quickPlayHome && ServerCatalog.collectionTarget(meta) == null
+                                    val started = if (quickPlay) meta.startedItem() else null
+                                    when {
+                                        started != null -> {
+                                            PosterZoomAnchorHolder.consume()
+                                            openContinueWatching(started, false, false)
+                                        }
+                                        quickPlay && meta.type == "movie" -> {
+                                            PosterZoomAnchorHolder.consume()
+                                            quickMovie = meta.movieLaunch(activePlaybackProfileId)
+                                        }
+                                        else -> navController.openPreview(meta)
                                     }
                                 },
                                 onPosterLongClick = { meta ->
@@ -1626,7 +1636,10 @@ internal fun MainAppContent(
                                 onDownloadsClick = { navController.navigate(DownloadsRoute(downloadsTitle)) },
                                 onCalendarClick = { navController.navigate(CalendarRoute(calendarTitle)) },
                                 onContinueWatchingClick = { item ->
-                                    if (quickPlayHome && item.parentMetaType == "movie" && !item.isCloudLibraryContinueWatchingItem()) {
+                                    if (isDesktop && item.hasPlaybackToResume) {
+                                        PosterZoomAnchorHolder.consume()
+                                        openContinueWatching(item, false, false)
+                                    } else if (quickPlayHome && item.parentMetaType == "movie" && !item.isCloudLibraryContinueWatchingItem()) {
                                         PosterZoomAnchorHolder.consume()
                                         quickMovie = item.movieLaunch(activePlaybackProfileId)
                                     } else {

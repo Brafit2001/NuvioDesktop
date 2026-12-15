@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.debrid.toastMessage
@@ -46,6 +47,7 @@ import com.nuvio.app.features.streams.StreamLaunchStore
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.streams.StreamsScreen
+import com.nuvio.app.features.streams.resumePlaybackSources
 import com.nuvio.app.features.streams.shouldShowAutoPlayLoading
 import com.nuvio.app.features.streams.shouldUseLandscapeAutoPlayLoading
 import com.nuvio.app.features.streams.StreamsUiState
@@ -53,6 +55,10 @@ import com.nuvio.app.features.streams.YouTubeStreamResolver
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.navigation.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -84,15 +90,19 @@ internal fun StreamDestination(
     onLandscapeLoadingChanged: (Boolean) -> Unit,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
-    val launch = remember(route.launchId) {
-        StreamLaunchStore.get(route.launchId)
-    }
-    if (launch == null) {
+    val request = remember(route.launchId) { StreamLaunchStore.get(route.launchId) }
+    if (request == null) {
         LaunchedEffect(route.launchId) {
             onBack()
         }
         return
     }
+    val previous = remember(request) {
+        if (request.resumePrevious) WatchProgressRepository.progressForVideo(
+            request.videoId, request.parentMetaId, request.seasonNumber, request.episodeNumber,
+        ) else null
+    }
+    val launch = previous?.lastAudioLanguage?.let { request.copy(quickPlayLanguage = it) } ?: request
     val pauseDescription = launch.pauseDescription
     val streamRouteScope = rememberCoroutineScope()
     var autoPlayNavigationStarted by remember(route.launchId) { mutableStateOf(false) }
@@ -182,6 +192,10 @@ internal fun StreamDestination(
         return ServerPlayback.newerResumePositionMs(stream.playableDirectUrl, saved?.lastUpdatedEpochMs)
     }
 
+    fun remainingMovieSources(): List<StreamItem> =
+        if (launch.quickPlayLanguage != null) StreamsRepository.uiState.value.autoPlayCandidates.drop(1)
+        else emptyList()
+
     fun openP2pStream(
         stream: StreamItem,
         resolvedResumePositionMs: Long?,
@@ -222,7 +236,9 @@ internal fun StreamDestination(
             profileId = launch.profileId,
             title = launch.title,
             sourceUrl = sentinelUrl,
+            sourceAutoSelected = replaceStreamRoute && launch.quickPlayLanguage != null,
             quickPlayLanguage = launch.quickPlayLanguage,
+            quickPlayFallbacks = remainingMovieSources(),
             sourceHeaders = emptyMap(),
             sourceResponseHeaders = emptyMap(),
             streamType = stream.streamType,
@@ -501,7 +517,29 @@ internal fun StreamDestination(
         episode = launch.episodeNumber,
         manualSelection = launch.manualSelection,
     )
-    val showLoadingScreen = autoPlayNavigationStarted || resolvingDebridStream || resolvingYouTubeStream || preparingServerStream || streamsUiState.shouldShowAutoPlayLoading(
+    var findingPrevious by remember(route.launchId) { mutableStateOf(launch.resumePrevious) }
+    if (findingPrevious && hasResolvedVideoId) LaunchedEffect(expectedStreamsRequestToken) {
+        StreamsRepository.reload(
+            launch.type, effectiveVideoId, launch.parentMetaId, launch.seasonNumber, launch.episodeNumber,
+            manualSelection = true,
+        )
+        val results = StreamsRepository.uiState
+        val first = results.first { it.requestToken != expectedStreamsRequestToken || it.hasAnyStreams || !it.isAnyLoading }
+        val state = if (!first.isAnyLoading) first else withTimeoutOrNull(1500) {
+            results.first { result ->
+                result.requestToken != expectedStreamsRequestToken || !result.isAnyLoading ||
+                    previous?.lastSourceUrl?.let { url -> result.allStreams.any { it.playableDirectUrl == url } } == true
+            }
+        } ?: results.value
+        if (state.requestToken == expectedStreamsRequestToken) {
+            val sources = withContext(Dispatchers.Default) {
+                resumePlaybackSources(state.allStreams, DebridSettingsRepository.snapshot(), p2pEnabled, previous, launch.title)
+            }
+            StreamsRepository.playRankedSources(expectedStreamsRequestToken, sources)
+        }
+        findingPrevious = false
+    }
+    val showLoadingScreen = findingPrevious || autoPlayNavigationStarted || resolvingDebridStream || resolvingYouTubeStream || preparingServerStream || streamsUiState.shouldShowAutoPlayLoading(
         expectedRequestToken = expectedStreamsRequestToken,
         settings = playerSettings,
         manualSelection = launch.manualSelection,
@@ -538,6 +576,7 @@ internal fun StreamDestination(
     }
     var autoPlayHandled by rememberSaveable(launch.videoId, effectiveVideoId) { mutableStateOf(false) }
     LaunchedEffect(
+        findingPrevious,
         streamsUiState.autoPlayStream,
         streamsUiState.requestToken,
         expectedStreamsRequestToken,
@@ -545,8 +584,8 @@ internal fun StreamDestination(
         reuseNavigated,
         launch.manualSelection,
     ) {
-        if (!reuseHandled) return@LaunchedEffect
-        if (launch.manualSelection && launch.quickPlayLanguage == null) return@LaunchedEffect
+        if (!reuseHandled || findingPrevious) return@LaunchedEffect
+        if (launch.manualSelection && launch.quickPlayLanguage == null && !launch.resumePrevious) return@LaunchedEffect
         if (reuseNavigated) return@LaunchedEffect
         if (autoPlayHandled) return@LaunchedEffect
         if (streamsUiState.requestToken != expectedStreamsRequestToken) return@LaunchedEffect
@@ -696,6 +735,7 @@ internal fun StreamDestination(
             stream = stream,
             sourceAutoSelected = true,
             quickPlayLanguage = launch.quickPlayLanguage,
+            quickPlayFallbacks = remainingMovieSources(),
         )
         if (launch.quickPlayLanguage == null && externalPlayerSupported && playerSettings.externalPlayerEnabled && stream.serverTarget == null &&
             stream.behaviorHints.clearKeys == null && playerSettings.canOpenExternally(playerLaunch.sourceHeaders)
@@ -998,7 +1038,7 @@ internal fun StreamDestination(
             LocalStreamHighlight provides streamHighlight,
             LocalSharedStream provides sharedStream,
         ) {
-            if (launch.quickPlayLanguage == null || !showLoadingScreen) StreamsScreen(
+            if (!showLoadingScreen || (launch.quickPlayLanguage == null && !launch.resumePrevious)) StreamsScreen(
                 showLoadingScreen = showLoadingScreen,
                 type = launch.type,
                 videoId = effectiveVideoId,

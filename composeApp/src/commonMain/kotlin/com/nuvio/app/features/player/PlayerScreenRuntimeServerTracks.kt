@@ -55,11 +55,10 @@ internal fun PlayerScreenRuntime.applyPreferredServerAudioTrack() {
     val key = "$activeSourceIdentityKey:$activeVideoId"
     if (serverAudioPreferenceKey == key) return
     serverAudioPreferenceKey = key
-    val index = preferredServerAudioIndex(
-        tracks = serverAudioTracks,
-        preference = if (args.quickPlayLanguage == null) PlayerTrackPreferenceStorage.load(parentMetaId) else null,
-        targets = preferredAudioLanguageTargets,
-    ) ?: return
+    val index = args.quickPlayLanguage?.let { movieAudioTrackIndex(serverAudioTracks, it) }
+        ?: preferredServerAudioIndex(serverAudioTracks, PlayerTrackPreferenceStorage.load(parentMetaId), preferredAudioLanguageTargets)
+        ?: return
+    if (index < 0) return
     switchServerAudioTrack(index)
 }
 
@@ -118,6 +117,7 @@ private fun PlayerScreenRuntime.restartServerStream(
             return@launch
         }
         externalSubtitles = playback.subtitles
+        if (autoSelectedSourceUrl == url) autoSelectedSourceUrl = playback.url
         activeSourceUrl = playback.url
         activeSourceHeaders = playback.headers
         activeInitialPositionMs = positionMs

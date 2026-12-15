@@ -1,6 +1,7 @@
 package com.nuvio.app
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.nuvio.app.features.player.AvailableLanguageOptions
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.nuvio.app.core.ui.NuvioTheme
@@ -57,7 +58,7 @@ class MovieAudioSelectionTest {
         val item = source("1080p 🇫🇷").copy(clientResolve = StreamClientResolve(
             stream = StreamClientResolveStream(StreamClientResolveRaw(parsed = parsed)),
         ))
-        assertEquals(listOf("es", "en"), options(item).map { it.language })
+        assertEquals(listOf("en", "es"), options(item).map { it.language })
     }
 
     @Test
@@ -68,6 +69,18 @@ class MovieAudioSelectionTest {
         val options = options(cam, good, latin).associateBy { it.language }
         assertEquals(listOf(good, cam), options.getValue("es").streams)
         assertEquals(listOf(latin), options.getValue("es-419").streams)
+    }
+
+    @Test
+    fun unknownLanguageNeedsAnIdentifiableAudioLabel() {
+        val tracks = listOf(
+            AudioTrack(0, "1", "Track 1 (5.1, AAC)", null, isSelected = true),
+            AudioTrack(1, "2", "Castellano (5.1, AC3)", "und"),
+            AudioTrack(2, "3", "English (Stereo, AAC)", "und"),
+        )
+        assertEquals(1, movieAudioTrackIndex(tracks, "es"))
+        assertEquals(2, movieAudioTrackIndex(tracks, "en"))
+        assertEquals(-1, movieAudioTrackIndex(tracks.take(1), "es"))
     }
 
     @Test
@@ -85,6 +98,23 @@ class MovieAudioSelectionTest {
 
 class MovieAudioDialogTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun languagesHaveFlagsWithEnglishAndSpanishFirst() {
+        val choices = options(source("4K 🇯🇵 / 🇫🇷"), source("1080p 🇪🇸 / 🇬🇧"))
+        compose.setContent {
+            NuvioTheme {
+                MovieAudioDialog("Test", choices, false, false, {}, {}, {}, {})
+            }
+        }
+        val rows = listOf("🇬🇧", "🇪🇸", "🇯🇵", "🇫🇷").map {
+            compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top
+        }
+        assertTrue(rows.zipWithNext().all { (first, next) -> first < next })
+        assertEquals("🇲🇽", movieLanguageFlag("es-419"))
+        assertEquals("🇧🇷", movieLanguageFlag("pt-BR"))
+        assertTrue(AvailableLanguageOptions.all { movieLanguageFlag(it.code).length == 4 })
+    }
 
     @Test
     fun clickingALanguageHandsOffTheBestSourceWithoutAnotherClick() {

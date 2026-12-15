@@ -1,6 +1,8 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.ui.Modifier
+import com.nuvio.app.features.streams.StreamItem
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +19,67 @@ class PlayerBuiltInSubtitleSelectionTest {
     fun cleanup() {
         PlayerTrackPreferenceStorage.save("tt2026", PersistedPlayerTrackPreference())
         scope.cancel()
+    }
+
+    @Test
+    fun movieWithOnlySpanishAudioTriesTheNextEnglishSourceAndPreservesResume() = runBlocking {
+        val controller = RecordingController()
+        val alternate = StreamItem(addonId = "test", addonName = "Test", url = "https://example.com/dual.mkv")
+        val runtime = movieRuntime(controller, "en", listOf(alternate))
+        controller.audio = listOf(
+            AudioTrack(0, "1", "Español", "spa", isSelected = true),
+            AudioTrack(1, "2", "Español", "spa"),
+        )
+        runtime.verifyMovieAudio()
+        runtime.sourceFallbackJob?.join()
+        assertEquals(alternate.url, runtime.activeSourceUrl)
+        assertEquals(32000L, runtime.activeInitialPositionMs)
+        assertTrue(runtime.awaitingMovieAudio)
+
+        runtime.resetIdentityStateIfNeeded()
+        runtime.playerControllerSourceUrl = runtime.activeSourceUrl
+        controller.audio = listOf(AudioTrack(0, "1", "English", "eng", isSelected = true))
+        runtime.refreshTracks()
+        assertTrue(!runtime.awaitingMovieAudio)
+    }
+
+    @Test
+    fun movieWithUnidentifiedAudioDoesNotStartInAnUnconfirmedLanguage() = runBlocking {
+        val controller = RecordingController()
+        val runtime = movieRuntime(controller, "es")
+        controller.audio = listOf(AudioTrack(0, "1", "Track 1 (5.1, AAC)", null, isSelected = true))
+        runtime.verifyMovieAudio()
+        assertTrue(runtime.awaitingMovieAudio)
+        assertTrue(!runtime.errorMessage.isNullOrBlank())
+    }
+
+    private fun movieRuntime(
+        controller: RecordingController,
+        language: String,
+        alternatives: List<StreamItem> = emptyList(),
+    ) = runtime(controller, language, alternatives).apply {
+        playerControllerSourceUrl = activeSourceUrl
+        playbackSnapshot = PlayerPlaybackSnapshot(isLoading = false)
+    }
+
+    @Test
+    fun quickPlayWaitsForTheEngineToConfirmTheRequestedAudio() {
+        val controller = RecordingController()
+        val runtime = movieRuntime(controller, "en")
+        controller.audio = listOf(
+            AudioTrack(0, "1", "Español", "spa", isSelected = true),
+            AudioTrack(1, "2", "English", "eng"),
+        )
+        runtime.refreshTracks()
+        runtime.refreshTracks()
+        assertTrue(!runtime.preferredAudioSelectionApplied)
+        controller.audio = controller.audio.map { it.copy(isSelected = it.index == 1) }
+        runtime.refreshTracks()
+        assertTrue(runtime.preferredAudioSelectionApplied)
+        assertEquals(1, runtime.selectedAudioIndex)
+        assertEquals("en", runtime.playbackSession.lastAudioLanguage)
+        runtime.persistAudioPreference(controller.audio.first())
+        assertEquals(null, runtime.playbackSession.lastAudioLanguage)
     }
 
     @Test
@@ -86,7 +149,11 @@ class PlayerBuiltInSubtitleSelectionTest {
         addonName = "Test",
     )
 
-    private fun runtime(controller: RecordingController) = PlayerScreenRuntime(
+    private fun runtime(
+        controller: RecordingController,
+        language: String? = null,
+        alternatives: List<StreamItem> = emptyList(),
+    ) = PlayerScreenRuntime(
         PlayerScreenArgs(
             profileId = 1,
             title = "Series",
@@ -120,7 +187,10 @@ class PlayerBuiltInSubtitleSelectionTest {
             torrentFileIdx = null,
             torrentFilename = null,
             torrentTrackers = emptyList(),
-            initialPositionMs = 0L,
+            sourceAutoSelected = language != null,
+            quickPlayLanguage = language,
+            quickPlayFallbacks = alternatives,
+            initialPositionMs = if (language != null) 32000L else 0L,
             initialProgressFraction = null,
         ),
     ).apply {
@@ -145,7 +215,8 @@ class PlayerBuiltInSubtitleSelectionTest {
             tracks = tracks.map { track -> track.copy(isSelected = track.index == index) }
         }
 
-        override fun getAudioTracks() = emptyList<AudioTrack>()
+        var audio = emptyList<AudioTrack>()
+        override fun getAudioTracks() = audio
         override fun getSubtitleTracks() = tracks
         override fun play() = Unit
         override fun pause() = Unit

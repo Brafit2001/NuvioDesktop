@@ -3,12 +3,8 @@ package com.nuvio.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +36,9 @@ import com.nuvio.app.features.streams.movieAudioChoices
 import com.nuvio.app.features.streams.resolveStreamResumeState
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.watchprogress.shouldTreatAsInProgressForContinueWatching
+import com.nuvio.app.features.watchprogress.toContinueWatchingItem
+import com.nuvio.app.features.watching.domain.isSeriesLikeWatchingContentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -54,6 +53,72 @@ import nuvio.composeapp.generated.resources.home_view_details
 import nuvio.composeapp.generated.resources.player_loading_preparing
 import nuvio.composeapp.generated.resources.streams_finding_streams
 import org.jetbrains.compose.resources.stringResource
+
+internal fun MetaPreview.startedItem(): ContinueWatchingItem? {
+    val progress = when {
+        type == "movie" -> WatchProgressRepository.progressForVideo(id, id)
+        type.isSeriesLikeWatchingContentType() -> WatchProgressRepository.resumeEntryForSeries(id)
+        else -> null
+    }
+    return progress?.takeIf { it.shouldTreatAsInProgressForContinueWatching() }?.toContinueWatchingItem()
+}
+
+internal val ContinueWatchingItem.hasPlaybackToResume: Boolean
+    get() = !isNextUp && !isWatched && !isReleaseAlert &&
+        (resumePositionMs > 0L || (resumeProgressFraction ?: 0f) > 0f)
+
+// Use a representative country where the language and country codes differ.
+internal fun movieLanguageFlag(language: String): String {
+    val country = when (val code = language.lowercase()) {
+        "en", "cy" -> "gb"
+        "es-419" -> "mx"
+        "pt-br" -> "br"
+        "zh", "zh-cn" -> "cn"
+        "zh-tw" -> "tw"
+        "af", "zu" -> "za"
+        "sq" -> "al"
+        "am" -> "et"
+        "ar" -> "sa"
+        "hy" -> "am"
+        "eu", "ca", "gl" -> "es"
+        "be" -> "by"
+        "bn" -> "bd"
+        "ba", "bs" -> "ba"
+        "my" -> "mm"
+        "cs" -> "cz"
+        "da" -> "dk"
+        "et" -> "ee"
+        "tl" -> "ph"
+        "ka" -> "ge"
+        "el" -> "gr"
+        "gu", "hi", "kn", "ml", "mr", "pa", "ta", "te" -> "in"
+        "he" -> "il"
+        "ga" -> "ie"
+        "ja" -> "jp"
+        "kk" -> "kz"
+        "km" -> "kh"
+        "ko" -> "kr"
+        "lo" -> "la"
+        "ms" -> "my"
+        "ne" -> "np"
+        "fa" -> "ir"
+        "sr" -> "rs"
+        "si" -> "lk"
+        "sl" -> "si"
+        "sw" -> "ke"
+        "sv" -> "se"
+        "uk" -> "ua"
+        "ur" -> "pk"
+        "vi" -> "vn"
+        else -> code
+    }
+    return buildString {
+        for (letter in country) {
+            append('\uD83C')
+            append('\uDDE6' + (letter - 'a'))
+        }
+    }
+}
 
 internal fun MetaPreview.movieLaunch(profileId: Int): StreamLaunch {
     val resume = resolveStreamResumeState(
@@ -114,7 +179,7 @@ internal fun MovieAudioPicker(
         } ?: StreamsRepository.uiState.value
         if (result.requestToken != token) return@LaunchedEffect onDismiss()
         val latest = options(result).firstOrNull { it.language == pick.language }
-        if (latest != null && StreamsRepository.playMovieAudio(token, latest)) {
+        if (latest != null && StreamsRepository.playRankedSources(token, latest.streams)) {
             handedOff = true
             onPlay(movie.copy(quickPlayLanguage = pick.language))
         } else {
@@ -161,7 +226,7 @@ internal fun MovieAudioDialog(
                             else -> "${choice.resolution}p"
                         },
                         selected = false, role = Role.Button, onClick = { onSelect(choice) },
-                        leading = { Icon(Icons.Rounded.PlayArrow, null, Modifier.size(tokens.icons.md)) },
+                        leading = { Text(movieLanguageFlag(choice.language), style = MaterialTheme.typography.titleLarge) },
                     )
                 }
             }

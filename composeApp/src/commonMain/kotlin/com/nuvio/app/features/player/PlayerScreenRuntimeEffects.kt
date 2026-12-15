@@ -360,6 +360,15 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         applyPreferredServerAudioTrack()
     }
 
+    LaunchedEffect(activeSourceUrl, playerControllerSourceUrl, playbackSnapshot.isLoading, awaitingMovieAudio, errorMessage) {
+        if (!awaitingMovieAudio || playbackSnapshot.isLoading || playerControllerSourceUrl != activeSourceUrl ||
+            errorMessage != null) return@LaunchedEffect
+        // Allow late track metadata and the native selection acknowledgement to arrive.
+        delay(1_200)
+        serverTrackSwitchJob?.join()
+        verifyMovieAudio()
+    }
+
     LaunchedEffect(playbackSnapshot.isLoading, playerController, preferredAudioLanguageTargets) {
         if (!playbackSnapshot.isLoading && playerController != null) {
             refreshTracks()
@@ -1009,6 +1018,19 @@ private fun buildNowPlayingSubtitle(
 
 private fun firstNonBlankUrl(vararg values: String?): String? =
     values.firstOrNull { !it.isNullOrBlank() }?.trim()
+
+internal suspend fun PlayerScreenRuntime.verifyMovieAudio() {
+    if (!awaitingMovieAudio || playbackSnapshot.isLoading || playerControllerSourceUrl != activeSourceUrl) return
+    refreshTracks()
+    if (!awaitingMovieAudio) return
+    val language = getLanguageLabelForCode(args.quickPlayLanguage)
+    val message = getString(Res.string.home_movie_audio_unverified, language)
+    if (!tryFallbackToNextSourceAfterError(message)) {
+        removeFailedStreamFromCache()
+        errorMessage = message
+        controlsVisible = !playerControlsLocked
+    }
+}
 
 internal fun PlayerScreenRuntime.removeFailedStreamFromCache() {
     val currentVideoId = activeVideoId ?: return

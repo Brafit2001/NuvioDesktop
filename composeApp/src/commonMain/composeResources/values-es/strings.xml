@@ -1596,6 +1596,7 @@
     <string name="home_load_failed_title">No se pudo cargar Inicio</string>
     <string name="home_movie_audio">Elige el idioma de audio</string>
     <string name="home_movie_no_audio">Ningún enlace reproducible indica el idioma del audio.</string>
+    <string name="home_movie_audio_unverified">No se ha podido confirmar el idioma de audio (%1$s). Vuelve atrás y elige otro enlace.</string>
     <string name="home_movie_streams">Elegir enlace</string>
     <string name="home_view_details">Ver detalles</string>
     <string name="meta_section_actions_description">Controles para reproducir y guardar.</string>

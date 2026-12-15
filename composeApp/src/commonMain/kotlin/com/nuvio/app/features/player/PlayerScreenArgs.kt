@@ -48,6 +48,7 @@ internal data class PlayerScreenArgs(
     val initialProgressFraction: Float?,
     val contentLanguage: String? = null,
     val quickPlayLanguage: String? = null,
+    val quickPlayFallbacks: List<com.nuvio.app.features.streams.StreamItem> = emptyList(),
     val subtitleExtras: SubtitleRequestExtras? = null,
     val launchId: Long? = null,
     val sourceFilename: String? = null,

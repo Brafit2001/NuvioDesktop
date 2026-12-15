@@ -52,6 +52,7 @@ data class PlayerLaunch(
     val initialProgressFraction: Float? = null,
     val contentLanguage: String? = null,
     val quickPlayLanguage: String? = null,
+    val quickPlayFallbacks: List<com.nuvio.app.features.streams.StreamItem> = emptyList(),
     val subtitleExtras: SubtitleRequestExtras? = null,
     val sourceFilename: String? = null,
     val stream: com.nuvio.app.features.streams.StreamItem? = null,

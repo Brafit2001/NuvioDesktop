@@ -6,6 +6,7 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
+import com.nuvio.app.features.servers.ServerPlayback
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamItem
@@ -118,7 +119,9 @@ internal fun PlayerScreenRuntime.tryNextUsenetReleaseAfterError(message: String?
 internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: String?): Boolean {
     if (sourceReplacementInProgress) return true
     val settings = playerSettingsUiState
-    if (!settings.streamAutoPlayFallbackActive) return false
+    val movieSources = args.quickPlayFallbacks.takeIf { args.quickPlayLanguage != null }
+    if (movieSources == null && !settings.streamAutoPlayFallbackActive) return false
+    if (movieSources != null && (movieSources.isEmpty() || !awaitingMovieAudio)) return false
     if (!isIos && !isDesktop && settings.autoSwitchPlaybackEngineOnError) return false
     if (initialLoadCompleted) return false
     val failedUrl = activeSourceUrl
@@ -136,7 +139,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     sourceFallbackJob = scope.launch {
         try {
             // Joins the shared source search, so results the stream screen already found are reused.
-            PlayerStreamsRepository.loadSources(
+            if (movieSources == null) PlayerStreamsRepository.loadSources(
                 type = contentType ?: parentMetaType,
                 parentMetaId = parentMetaId,
                 videoId = videoId,
@@ -147,7 +150,10 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
             while (sourceFallbackAttempts < playerSettingsUiState.streamAutoPlayFallbackMaxSources) {
                 if (activeSourceUrl != failedUrl) return@launch
                 val state = PlayerStreamsRepository.sourceState.value
-                val next = nextSourceFallbackCandidate(
+                val next = if (movieSources != null) {
+                    // The picker already ranked sources for this language. Never broaden that search.
+                    movieSources.firstOrNull { it.playerSourceIdentityKey() !in sourceFallbackTriedKeys } ?: break
+                } else nextSourceFallbackCandidate(
                     streams = state.groups.flatMap { it.streams },
                     settings = playerSettingsUiState,
                     triedKeys = sourceFallbackTriedKeys,
@@ -164,13 +170,14 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                 next.playerSourceIdentityKey()?.let(sourceFallbackTriedKeys::add)
                 sourceFallbackAttempts++
 
-                val playable = if (next.needsUsenetPreparation) {
+                val playable = if (next.needsUsenetPreparation || next.needsServerPreparation) {
                     try {
-                        UsenetPlayback.prepare(next, season, episode)
+                        if (next.needsServerPreparation) ServerPlayback.prepare(next)
+                        else UsenetPlayback.prepare(next, season, episode)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        // The engine remembered a release that cannot play; the next one is tried.
+                        // Continue with the next source if preparation failed.
                         null
                     }
                 } else {
@@ -180,6 +187,15 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                     }
                 }
                 if (activeSourceUrl != failedUrl) return@launch
+                if (movieSources != null && !awaitingMovieAudio) return@launch
+                if (movieSources != null && playable != null && isP2pStream(playable)) {
+                    switchToP2pSourceStream(playable)
+                    if (activeSourceUrl != failedUrl) {
+                        autoSelectedSourceUrl = activeSourceUrl
+                        return@launch
+                    }
+                    continue
+                }
                 val url = playable?.playableDirectUrl
                 if (playable == null || url.isNullOrBlank() || url == failedUrl) {
                     log.d { "Fallback source from ${next.addonName} has no playable link, trying the next one" }
@@ -190,7 +206,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                 return@launch
             }
         } finally {
-            PlayerStreamsRepository.stopSourcesLoading()
+            if (movieSources == null) PlayerStreamsRepository.stopSourcesLoading()
         }
         // The last source that failed may have been saved for reuse.
         removeFailedStreamFromCache()

@@ -98,6 +98,7 @@ internal fun PlayerDestination(
         initialProgressFraction = launch.initialProgressFraction,
         contentLanguage = launch.contentLanguage,
         quickPlayLanguage = launch.quickPlayLanguage,
+        quickPlayFallbacks = launch.quickPlayFallbacks,
         subtitleExtras = launch.subtitleExtras,
         launchId = route.launchId,
         sourceFilename = launch.sourceFilename,
