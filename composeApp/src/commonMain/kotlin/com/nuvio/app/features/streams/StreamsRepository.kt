@@ -565,6 +565,22 @@ object StreamsRepository {
         _uiState.update { it.copy(selectedFilter = addonId) }
     }
 
+    /** Reuse the results loaded by the home picker, including same-language fallbacks. */
+    internal fun playMovieAudio(requestToken: String, choice: MovieAudioChoice): Boolean {
+        if (_uiState.value.requestToken != requestToken || choice.streams.isEmpty()) return false
+        cancelLoading()
+        _uiState.update { current ->
+            current.copy(
+                autoPlayDecided = true,
+                autoPlayStream = choice.streams.first(),
+                autoPlayCandidates = choice.streams,
+                isDirectAutoPlayFlow = true,
+                showDirectAutoPlayOverlay = true,
+            )
+        }
+        return true
+    }
+
     fun consumeAutoPlay() {
         activeRequestKey = null
         _uiState.update {

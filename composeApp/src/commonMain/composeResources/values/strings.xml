@@ -1753,6 +1753,9 @@
     <string name="home_empty_no_rows_message">Your enabled addons do not provide catalogs that can be shown on Home.</string>
     <string name="home_empty_no_rows_title">No Home content available</string>
     <string name="home_load_failed_title">Couldn’t load Home</string>
+    <string name="home_movie_audio">Choose audio language</string>
+    <string name="home_movie_no_audio">No playable sources report an audio language.</string>
+    <string name="home_movie_streams">Choose source</string>
     <string name="home_view_details">View Details</string>
     <string name="meta_section_actions_description">Play and save controls.</string>
     <string name="meta_section_actions_title">Actions</string>

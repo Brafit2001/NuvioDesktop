@@ -11,12 +11,17 @@ internal val PlayerScreenRuntime.contentLanguage: String?
     }
 
 internal val PlayerScreenRuntime.preferredAudioLanguageTargets: List<String>
-    get() = resolvePreferredAudioLanguageTargets(
+    get() = args.quickPlayLanguage?.let { listOf(it) } ?: resolvePreferredAudioLanguageTargets(
         preferredAudioLanguage = playerSettingsUiState.preferredAudioLanguage,
         secondaryPreferredAudioLanguage = playerSettingsUiState.secondaryPreferredAudioLanguage,
         deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
         contentOriginalLanguage = contentLanguage,
     )
+
+internal fun movieAudioTrackIndex(tracks: List<AudioTrack>, language: String): Int {
+    val exact = tracks.indexOfFirst { normalizeLanguageCode(it.language) == language }
+    return if (exact >= 0) exact else findPreferredAudioTrackIndex(tracks, listOf(language))
+}
 
 internal data class AppliedAudioPreferences(
     val controller: PlayerEngineController,
@@ -33,7 +38,13 @@ internal fun PlayerScreenRuntime.applyPreferredAudioTrack(targets: List<String>)
         tracks = audioTracks.map { it.copy(isSelected = false) },
     )
     if (appliedAudioPreferences != preferences) {
-        controller.applyAudioLanguagePreferences(targets)
+        val index = args.quickPlayLanguage?.let { movieAudioTrackIndex(audioTracks, it) } ?: -1
+        if (index >= 0) {
+            controller.selectAudioTrack(index)
+            selectedAudioIndex = index
+        } else {
+            controller.applyAudioLanguagePreferences(targets)
+        }
         appliedAudioPreferences = preferences
         preferredAudioSelectionApplied = false
     } else {
@@ -42,7 +53,7 @@ internal fun PlayerScreenRuntime.applyPreferredAudioTrack(targets: List<String>)
 }
 
 internal fun PlayerScreenRuntime.restorePersistedAudioPreference(preference: PersistedPlayerTrackPreference) {
-    if (audioTracks.isEmpty()) return
+    if (args.quickPlayLanguage != null || audioTracks.isEmpty()) return
     val restoredIndex = findPersistedAudioTrackIndex(audioTracks, preference)
     if (restoredIndex < 0) return
     playerController?.selectAudioTrack(restoredIndex)

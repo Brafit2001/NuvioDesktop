@@ -222,6 +222,7 @@ internal fun StreamDestination(
             profileId = launch.profileId,
             title = launch.title,
             sourceUrl = sentinelUrl,
+            quickPlayLanguage = launch.quickPlayLanguage,
             sourceHeaders = emptyMap(),
             sourceResponseHeaders = emptyMap(),
             streamType = stream.streamType,
@@ -545,7 +546,7 @@ internal fun StreamDestination(
         launch.manualSelection,
     ) {
         if (!reuseHandled) return@LaunchedEffect
-        if (launch.manualSelection) return@LaunchedEffect
+        if (launch.manualSelection && launch.quickPlayLanguage == null) return@LaunchedEffect
         if (reuseNavigated) return@LaunchedEffect
         if (autoPlayHandled) return@LaunchedEffect
         if (streamsUiState.requestToken != expectedStreamsRequestToken) return@LaunchedEffect
@@ -694,8 +695,9 @@ internal fun StreamDestination(
             sourceFilename = stream.behaviorHints.filename,
             stream = stream,
             sourceAutoSelected = true,
+            quickPlayLanguage = launch.quickPlayLanguage,
         )
-        if (externalPlayerSupported && playerSettings.externalPlayerEnabled && stream.serverTarget == null &&
+        if (launch.quickPlayLanguage == null && externalPlayerSupported && playerSettings.externalPlayerEnabled && stream.serverTarget == null &&
             stream.behaviorHints.clearKeys == null && playerSettings.canOpenExternally(playerLaunch.sourceHeaders)
         ) {
             openExternalPlayback(playerLaunch)
@@ -996,7 +998,7 @@ internal fun StreamDestination(
             LocalStreamHighlight provides streamHighlight,
             LocalSharedStream provides sharedStream,
         ) {
-            StreamsScreen(
+            if (launch.quickPlayLanguage == null || !showLoadingScreen) StreamsScreen(
                 showLoadingScreen = showLoadingScreen,
                 type = launch.type,
                 videoId = effectiveVideoId,

@@ -114,6 +114,7 @@ import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeRepository
+import com.nuvio.app.features.servers.ServerCatalog
 import com.nuvio.app.features.home.buildAddonCatalogRefreshSignature
 import com.nuvio.app.features.home.buildHomeCatalogDefinitions
 import com.nuvio.app.features.home.opensDetails
@@ -1495,6 +1496,25 @@ internal fun MainAppContent(
                     entryProvider = entryProvider<NavKey> {
                 entry<TabsRoute> {
                     val tabsRouteActiveState = rememberUpdatedState(currentRoute is TabsRoute)
+                    var quickMovie by remember(activePlaybackProfileId, selectedTab, currentRoute) {
+                        mutableStateOf<StreamLaunch?>(null)
+                    }
+                    val quickPlayHome = isDesktop && selectedTab == AppScreenTab.Home && currentRoute is TabsRoute
+                    quickMovie?.let { movie ->
+                        MovieAudioPicker(
+                            movie = movie,
+                            p2pEnabled = p2pSettingsUiState.p2pEnabled,
+                            onDismiss = { quickMovie = null },
+                            onDetails = {
+                                quickMovie = null
+                                navController.navigate(DetailRoute(type = movie.type, id = movie.parentMetaId ?: movie.videoId, title = movie.title))
+                            },
+                            onPlay = { launch ->
+                                quickMovie = null
+                                navController.navigate(StreamRoute(launchId = StreamLaunchStore.put(launch), title = launch.title))
+                            },
+                        )
+                    }
                     MainTabsDestination(
                         selectedTab = selectedTab,
                         initialHomeReady = initialHomeReady,
@@ -1542,7 +1562,14 @@ internal fun MainAppContent(
                         actions = { isTabletLayout ->
                             AppTabActions(
                                 onCatalogClick = onCatalogClick,
-                                onPosterClick = navController::openPreview,
+                                onPosterClick = { meta ->
+                                    if (quickPlayHome && meta.type == "movie" && ServerCatalog.collectionTarget(meta) == null) {
+                                        PosterZoomAnchorHolder.consume()
+                                        quickMovie = meta.movieLaunch(activePlaybackProfileId)
+                                    } else {
+                                        navController.openPreview(meta)
+                                    }
+                                },
                                 onPosterLongClick = { meta ->
                                     openPosterActions(PosterActionTarget(preview = meta))
                                 },
@@ -1598,7 +1625,14 @@ internal fun MainAppContent(
                                 },
                                 onDownloadsClick = { navController.navigate(DownloadsRoute(downloadsTitle)) },
                                 onCalendarClick = { navController.navigate(CalendarRoute(calendarTitle)) },
-                                onContinueWatchingClick = onContinueWatchingClick,
+                                onContinueWatchingClick = { item ->
+                                    if (quickPlayHome && item.parentMetaType == "movie" && !item.isCloudLibraryContinueWatchingItem()) {
+                                        PosterZoomAnchorHolder.consume()
+                                        quickMovie = item.movieLaunch(activePlaybackProfileId)
+                                    } else {
+                                        onContinueWatchingClick(item)
+                                    }
+                                },
                                 onContinueWatchingLongPress = onContinueWatchingLongPress,
                                 onSwitchProfile = onSwitchProfile,
                                 onSettingsPageClick = if (useNativeNavigation && !isTabletLayout) {

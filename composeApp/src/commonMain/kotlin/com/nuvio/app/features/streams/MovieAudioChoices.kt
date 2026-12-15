@@ -1,0 +1,113 @@
+package com.nuvio.app.features.streams
+
+import com.nuvio.app.features.debrid.DebridSettings
+import com.nuvio.app.features.debrid.DebridStreamMetadata
+import com.nuvio.app.features.debrid.DebridStreamQuality
+import com.nuvio.app.features.player.countryToLanguageCode
+import com.nuvio.app.features.player.languageLabelResForCode
+import com.nuvio.app.features.player.normalizeLanguageCode
+
+internal data class MovieAudioChoice(
+    val language: String,
+    val resolution: Int,
+    val streams: List<StreamItem>,
+)
+
+private val lowQuality = setOf(
+    DebridStreamQuality.CAM, DebridStreamQuality.TS, DebridStreamQuality.TC, DebridStreamQuality.SCR,
+)
+
+internal fun movieAudioChoices(
+    streams: List<StreamItem>,
+    settings: DebridSettings,
+    p2pEnabled: Boolean,
+    movieTitle: String,
+): List<MovieAudioChoice> {
+    val ready = StreamAutoPlaySelector.evaluateAutoPlayStream(
+        streams = streams,
+        mode = StreamAutoPlayMode.FIRST_STREAM,
+        regexPattern = "",
+        source = StreamAutoPlaySource.ALL_SOURCES,
+        installedAddonNames = emptySet(),
+        selectedAddons = emptySet(),
+        selectedPlugins = emptySet(),
+        debridEnabled = settings.canResolvePlayableLinks,
+        activeResolverProviderId = settings.activeResolverProviderId,
+    ).readyStreams
+    val preferences = DebridStreamMetadata.effectivePreferences(settings)
+    val ranked = ready.filterNot {
+        it.shouldOpenExternally || (it.needsLocalDebridResolve && !it.isCachedDebridTorrentStream && !p2pEnabled)
+    }.map { it to DebridStreamMetadata.facts(it, preferences) }
+        .sortedWith(compareBy({ it.second.quality in lowQuality }, { it.second.resolutionRank },
+            { it.second.qualityRank }, { it.first.playableDirectUrl == null }))
+    val titlePattern = movieTitle.split(Regex("""[^\p{L}\d]+""")).filter(String::isNotEmpty)
+        .takeIf { it.isNotEmpty() }?.let { words ->
+            Regex(
+                words.joinToString("""[^\p{L}\d]+""", prefix = """(?<![\p{L}\d])""", postfix = """(?![\p{L}\d])"""),
+                RegexOption.IGNORE_CASE,
+            )
+        }
+    val choices = linkedMapOf<String, MutableList<StreamItem>>()
+    val resolutions = mutableMapOf<String, Int>()
+    for ((stream, facts) in ranked) {
+        for (code in stream.audioLanguages(titlePattern)) {
+            choices.getOrPut(code) {
+                resolutions[code] = facts.resolution.value
+                mutableListOf()
+            }.add(stream)
+        }
+    }
+    return choices.map { (code, sources) -> MovieAudioChoice(code, resolutions.getValue(code), sources) }
+}
+
+private val flag = Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}")
+private val subtitleSuffix = Regex("""(?i)\b(?:sub(?:s|titles?)?|subtítulos?|subtitulos?|subbed)\b.*""")
+private val audioTag = Regex(
+    """(?i)(?<![\p{L}\d])(?:es[-_](?:419|la|mx)|latino|latam|castellano|español|espanol|esp|spa|spanish|eng|english|inglés|ingles|fra|fre|french|deu|ger|german|ita|italian|jpn|japanese|rus|russian|kor|korean|hin|hindi|portuguese|pt-br|mandarin|chinese|zho|chi|pol|polish|tur|turkish|ara|arabic)(?![\p{L}\d])|\[([a-z]{2})\]""",
+)
+
+private fun audioCode(value: String): String? {
+    val code = when (value.trim().lowercase()) {
+        "esp", "español", "es-es" -> "es"
+        "la", "latino", "latam", "es-mx" -> "es-419"
+        "inglés", "ingles" -> "en"
+        else -> normalizeLanguageCode(value)
+    }
+    return code?.takeIf { languageLabelResForCode(it) != null }
+}
+
+private fun flagLanguage(value: String): String? {
+    // Each regional indicator is a UTF-16 surrogate pair, with the same high surrogate.
+    fun letter(index: Int) = 'a' + (value[index] - '\uDDE6')
+    val country = "${letter(1)}${letter(3)}"
+    return when (country) {
+        "gb", "us", "au", "ca" -> "en"
+        "mx", "ar", "cl", "co", "pe", "ve" -> "es-419"
+        "br" -> "pt-br"
+        "sa", "eg" -> "ar"
+        "bg", "hr", "sk", "id" -> country
+        "si" -> "sl"
+        "rs" -> "sr"
+        "vn" -> "vi"
+        else -> countryToLanguageCode(country)
+    }?.let(::audioCode)
+}
+
+private fun StreamItem.audioLanguages(titlePattern: Regex?): Set<String> {
+    val raw = clientResolve?.stream?.raw
+    val declared = raw?.parsed?.languages.orEmpty().mapNotNull(::audioCode).toSet()
+    if (declared.isNotEmpty()) return declared
+
+    // Add-ons often list audio as flags on a separate line. Never infer audio from external subtitles.
+    val text = listOfNotNull(
+        name, title, description, behaviorHints.filename, clientResolve?.filename, clientResolve?.torrentName,
+        raw?.filename, raw?.torrentName, debridCacheStatus?.cachedName,
+    ).joinToString("\n") {
+        val audio = subtitleSuffix.replace(it.take(4096), "")
+        titlePattern?.replaceFirst(audio, " ") ?: audio
+    }
+    val flags = flag.findAll(text).mapNotNull { flagLanguage(it.value) }.toSet()
+    return flags.ifEmpty {
+        audioTag.findAll(text).mapNotNull { audioCode(it.groupValues[1].ifBlank { it.value }) }.toSet()
+    }
+}
