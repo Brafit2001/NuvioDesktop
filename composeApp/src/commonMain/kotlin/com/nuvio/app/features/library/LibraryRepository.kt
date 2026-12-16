@@ -24,6 +24,7 @@ import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.tracking.supportsContentType
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode as resolveEffectiveLibrarySourceMode
 import com.nuvio.app.features.tracking.providerId
@@ -384,6 +385,17 @@ object LibraryRepository {
             publish()
             pushToServer(result.snapshot)
         }
+    }
+
+    internal fun removeWatchedMovies(watchedItems: List<WatchedItem>, watchedProfileId: Int) {
+        val snapshot = localState.snapshot()
+        val profileId = snapshot.token.profileId
+        if (!snapshot.hasLoaded || snapshot.isLoading) return
+        if (profileId != ProfileRepository.activeProfileId || profileId != watchedProfileId) return
+        val firstPass = !LibraryStorage.hasRemovedWatchedMovies(profileId)
+        watchedMovieLibraryRemovals(snapshot.items, watchedItems, includeWatchedBeforeSaving = firstPass)
+            .forEach { item -> remove(item.id, item.type) }
+        if (firstPass && watchedItems.isNotEmpty()) LibraryStorage.markWatchedMoviesRemoved(profileId)
     }
 
     private fun remove(id: String, type: String) {

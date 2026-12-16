@@ -38,31 +38,31 @@ class DesktopExternalProgressTest {
     fun liveProgressAndEarlyExit() = runBlocking {
         ProgressFixture("tt9010123").use { fixture ->
             val tracker = ExternalPlaybackTracker(fixture.session, this)
-            tracker.update(ExternalPlaybackSample(20_000, 200_000, true), 0)
-            assertEquals(20_000L, fixture.homeItem()?.resumePositionMs)
-            tracker.update(ExternalPlaybackSample(30_000, 200_000, true), 10_000)
+            tracker.update(ExternalPlaybackSample(400_000, 4_000_000, true), 0)
+            assertEquals(400_000L, fixture.homeItem()?.resumePositionMs)
+            tracker.update(ExternalPlaybackSample(600_000, 4_000_000, true), 200_000)
             assertEquals(0.15f, fixture.homeItem()?.progressFraction)
-            tracker.update(ExternalPlaybackSample(32_000, 200_000, false), 12_000)
-            tracker.update(ExternalPlaybackSample(32_000, 200_000, false), 13_000)
-            assertEquals(32_000L, fixture.homeItem()?.resumePositionMs)
-            tracker.update(ExternalPlaybackSample(32_000, 200_000, true), 14_000)
-            tracker.update(ExternalPlaybackSample(56_000, 200_000, true), 14_500)
-            tracker.update(ExternalPlaybackSample(80_000, 200_000, true), 15_000)
+            tracker.update(ExternalPlaybackSample(640_000, 4_000_000, false), 240_000)
+            tracker.update(ExternalPlaybackSample(640_000, 4_000_000, false), 260_000)
+            assertEquals(640_000L, fixture.homeItem()?.resumePositionMs)
+            tracker.update(ExternalPlaybackSample(640_000, 4_000_000, true), 280_000)
+            tracker.update(ExternalPlaybackSample(1_120_000, 4_000_000, true), 290_000)
+            tracker.update(ExternalPlaybackSample(1_600_000, 4_000_000, true), 300_000)
             withTimeout(3_000) {
-                while (fixture.homeItem()?.resumePositionMs != 80_000L) delay(20)
+                while (fixture.homeItem()?.resumePositionMs != 1_600_000L) delay(20)
             }
-            tracker.update(ExternalPlaybackSample(83_000, 200_000, true), 18_000)
+            tracker.update(ExternalPlaybackSample(1_660_000, 4_000_000, true), 360_000)
             val result = assertNotNull(tracker.finish())
             assertTrue(result.endedByUser)
             recordExternalPlaybackProgress(result, null)
-            assertEquals(83_000L, fixture.homeItem()?.resumePositionMs)
+            assertEquals(1_660_000L, fixture.homeItem()?.resumePositionMs)
             assertEquals(listOf("start", "pause", "start", "stop", "start", "stop"), fixture.actions)
             assertEquals(listOf(10.0, 16.0, 16.0, 40.0, 40.0, 41.5), fixture.events.map { it.progressPercent })
             assertTrue(fixture.events.all { it.media.ids.imdb == fixture.session.videoId })
             assertNull(tracker.finish())
-            fixture.awaitPush(32_000L)
-            fixture.awaitPush(80_000L)
-            fixture.awaitPush(83_000L)
+            fixture.awaitPush(640_000L)
+            fixture.awaitPush(1_600_000L)
+            fixture.awaitPush(1_660_000L)
         }
     }
 
@@ -70,16 +70,16 @@ class DesktopExternalProgressTest {
     fun completionRemovesContinueWatchingAndRecordsHistory() = runBlocking {
         ProgressFixture("tt9010124").use { fixture ->
             val tracker = ExternalPlaybackTracker(fixture.session, this)
-            tracker.update(ExternalPlaybackSample(20_000, 200_000, true))
+            tracker.update(ExternalPlaybackSample(400_000, 4_000_000, true))
             assertNotNull(fixture.homeItem())
-            tracker.update(ExternalPlaybackSample(199_000, 200_000, false, ended = true))
+            tracker.update(ExternalPlaybackSample(3_980_000, 4_000_000, false, ended = true))
             val result = assertNotNull(tracker.finish())
             recordExternalPlaybackProgress(result, null)
             assertNull(fixture.homeItem())
             assertTrue(WatchedRepository.isWatched(fixture.session.videoId, "movie"))
             assertEquals(listOf("start", "stop"), fixture.actions)
             assertEquals(100.0, fixture.events.last().progressPercent)
-            fixture.awaitPush(200_000L)
+            fixture.awaitPush(4_000_000L)
             withTimeout(3_000) { fixture.watchedPush.await() }
         }
     }
@@ -96,13 +96,13 @@ class DesktopExternalProgressTest {
                 episodeTitle = "Episode four",
             )
             val tracker = ExternalPlaybackTracker(series, this)
-            tracker.update(ExternalPlaybackSample(95_000, 200_000, true), 0)
-            tracker.update(ExternalPlaybackSample(45_000, 200_000, true), 500)
-            fixture.awaitPush(45_000L)
+            tracker.update(ExternalPlaybackSample(1_900_000, 4_000_000, true), 0)
+            tracker.update(ExternalPlaybackSample(900_000, 4_000_000, true), 500)
+            fixture.awaitPush(900_000L)
             recordExternalPlaybackProgress(assertNotNull(tracker.finish()), fixture.session)
             val item = WatchProgressRepository.resumeEntryForSeries(series.parentMetaId)
             assertEquals(series.videoId, item?.videoId)
-            assertEquals(45_000L, item?.lastPositionMs)
+            assertEquals(900_000L, item?.lastPositionMs)
             assertEquals(listOf("start", "stop"), fixture.actions)
             val event = fixture.events.last()
             assertEquals(22.5, event.progressPercent)
@@ -116,13 +116,13 @@ class DesktopExternalProgressTest {
     fun pausedSeekUpdatesHomeEvenAfterALongPause() = runBlocking {
         ProgressFixture("tt9010127").use { fixture ->
             val tracker = ExternalPlaybackTracker(fixture.session, this)
-            tracker.update(ExternalPlaybackSample(20_000, 200_000, true), 0)
-            tracker.update(ExternalPlaybackSample(21_000, 200_000, false), 1_000)
-            tracker.update(ExternalPlaybackSample(41_000, 200_000, false), 31_000)
-            fixture.awaitPush(21_000L)
-            fixture.awaitPush(41_000L)
-            assertEquals(41_000L, fixture.homeItem()?.resumePositionMs)
-            tracker.update(ExternalPlaybackSample(0, 200_000, false), 32_000)
+            tracker.update(ExternalPlaybackSample(400_000, 4_000_000, true), 0)
+            tracker.update(ExternalPlaybackSample(420_000, 4_000_000, false), 20_000)
+            tracker.update(ExternalPlaybackSample(820_000, 4_000_000, false), 620_000)
+            fixture.awaitPush(420_000L)
+            fixture.awaitPush(820_000L)
+            assertEquals(820_000L, fixture.homeItem()?.resumePositionMs)
+            tracker.update(ExternalPlaybackSample(0, 4_000_000, false), 640_000)
             recordExternalPlaybackProgress(assertNotNull(tracker.finish()), null)
             assertEquals(listOf("start", "pause", "stop"), fixture.actions)
             assertEquals(0.0, fixture.events.last().progressPercent)
@@ -135,18 +135,18 @@ class DesktopExternalProgressTest {
             val gate = CompletableDeferred<Unit>()
             fixture.beforeScrobble = { gate.await() }
             val tracker = ExternalPlaybackTracker(fixture.session, this)
-            tracker.update(ExternalPlaybackSample(20_000, 200_000, true), 0)
-            tracker.update(ExternalPlaybackSample(26_000, 200_000, true), 6_000)
+            tracker.update(ExternalPlaybackSample(400_000, 4_000_000, true), 0)
+            tracker.update(ExternalPlaybackSample(520_000, 4_000_000, true), 120_000)
             val finishing = async(start = CoroutineStart.UNDISPATCHED) { tracker.finish() }
             try {
-                assertEquals(26_000L, fixture.homeItem()?.resumePositionMs)
+                assertEquals(520_000L, fixture.homeItem()?.resumePositionMs)
                 assertTrue(fixture.events.isEmpty())
             } finally {
                 gate.complete(Unit)
             }
             recordExternalPlaybackProgress(assertNotNull(finishing.await()), null)
             assertEquals(listOf("start", "stop"), fixture.actions)
-            fixture.awaitPush(26_000L)
+            fixture.awaitPush(520_000L)
         }
     }
 
@@ -160,13 +160,13 @@ class DesktopExternalProgressTest {
             tracker.update(ExternalPlaybackSample(5_000, 0, true))
             tracker.update(ExternalPlaybackSample(5_000, 30_000, true, ended = true))
             assertNull(tracker.finish())
-            tracker.update(ExternalPlaybackSample(20_000, 182_000, true))
+            tracker.update(ExternalPlaybackSample(400_000, 3_640_000, true))
             recordExternalPlaybackProgress(assertNotNull(tracker.finish()), fixture.session)
             assertNull(fixture.homeItem())
             assertTrue(fixture.events.isEmpty())
-            fixture.awaitPush(20_000L)
+            fixture.awaitPush(400_000L)
             val stored = WatchProgressCodec.decodeEntries(assertNotNull(WatchProgressStorage.loadPayload(other.profileId)))
-            assertEquals(20_000L, stored.single { it.videoId == other.videoId }.lastPositionMs)
+            assertEquals(400_000L, stored.single { it.videoId == other.videoId }.lastPositionMs)
         }
     }
 }

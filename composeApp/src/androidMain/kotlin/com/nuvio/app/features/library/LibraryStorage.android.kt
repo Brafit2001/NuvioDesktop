@@ -22,4 +22,11 @@ actual object LibraryStorage {
             ?.putString(payloadKey(profileId), payload)
             ?.apply()
     }
+
+    actual fun hasRemovedWatchedMovies(profileId: Int): Boolean =
+        preferences?.getBoolean("watched_movies_removed_$profileId", false) == true
+
+    actual fun markWatchedMoviesRemoved(profileId: Int) {
+        preferences?.edit()?.putBoolean("watched_movies_removed_$profileId", true)?.apply()
+    }
 }

@@ -43,10 +43,11 @@ class WatchProgressRulesTest {
     }
 
     @Test
-    fun `save threshold starts after one second`() {
-        assertFalse(shouldStoreWatchProgress(positionMs = 999L, durationMs = 600_000L))
-        assertTrue(shouldStoreWatchProgress(positionMs = 1_000L, durationMs = 600_000L))
-        assertTrue(shouldStoreWatchProgress(positionMs = 1_000L, durationMs = 0L))
+    fun `save threshold starts after five minutes`() {
+        assertFalse(shouldStoreWatchProgress(positionMs = 10_000L, durationMs = 6_000_000L))
+        assertFalse(shouldStoreWatchProgress(positionMs = 299_999L, durationMs = 6_000_000L))
+        assertTrue(shouldStoreWatchProgress(positionMs = 300_000L, durationMs = 6_000_000L))
+        assertTrue(shouldStoreWatchProgress(positionMs = 300_000L, durationMs = 0L))
     }
 
     @Test
@@ -62,8 +63,8 @@ class WatchProgressRulesTest {
     }
 
     @Test
-    fun `content at the minimum duration still stores and completes normally`() {
-        assertTrue(shouldStoreWatchProgress(positionMs = 1_000L, durationMs = 121_000L))
+    fun `content at the minimum duration still completes normally`() {
+        assertFalse(shouldStoreWatchProgress(positionMs = 1_000L, durationMs = 121_000L))
         assertFalse(isWatchProgressComplete(positionMs = 108_899L, durationMs = 121_000L, isEnded = false))
         assertTrue(isWatchProgressComplete(positionMs = 108_900L, durationMs = 121_000L, isEnded = false))
         assertTrue(isWatchProgressComplete(positionMs = 121_000L, durationMs = 121_000L, isEnded = true))

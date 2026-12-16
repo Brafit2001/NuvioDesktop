@@ -52,6 +52,7 @@ import com.nuvio.app.features.collection.CollectionSyncService
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.library.WatchedMovieLibraryCleanup
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.p2p.P2pSettingsRepository
@@ -97,6 +98,7 @@ internal suspend fun warmProfileBoundRepositories() {
         WatchProgressRepository.ensureLoaded()
         ContinueWatchingEnrichmentCache.warm(ProfileRepository.activeProfileId)
         CollectionSyncService.startObserving()
+        WatchedMovieLibraryCleanup.startObserving()
         ProfileSettingsSync.startObserving()
     }
 }
