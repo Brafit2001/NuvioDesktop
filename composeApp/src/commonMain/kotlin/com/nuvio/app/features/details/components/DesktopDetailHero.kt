@@ -1,5 +1,8 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.features.details.filmAffinityId
+import com.nuvio.app.features.details.rememberFilmAffinity
+
 import com.nuvio.app.core.ui.NuvioDesktopAnimation
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -346,7 +349,11 @@ fun DesktopDetailHero(
                 )
             }
             Spacer(modifier = Modifier.height(space.s20))
-            DesktopHeroMetaRow(meta = meta, showOverallRatings = showOverallRatings && !isMdbListActive)
+            DesktopHeroMetaRow(
+                meta = meta,
+                showOverallRatings = showOverallRatings && !isMdbListActive,
+                showFilmAffinity = showOverallRatings,
+            )
             if (isMdbListActive && meta.externalRatings.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(space.s12))
                 DetailRatingsRow(
@@ -484,7 +491,7 @@ fun DesktopDetailHero(
 }
 
 @Composable
-private fun DesktopHeroMetaRow(meta: MetaDetails, showOverallRatings: Boolean) {
+private fun DesktopHeroMetaRow(meta: MetaDetails, showOverallRatings: Boolean, showFilmAffinity: Boolean) {
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
     val opacity = NuvioTokens.Opacity
@@ -553,6 +560,17 @@ private fun DesktopHeroMetaRow(meta: MetaDetails, showOverallRatings: Boolean) {
                     color = ImdbYellow,
                 )
             }
+        }
+        rememberFilmAffinity(
+            if (showFilmAffinity) filmAffinityId(meta.type, meta.id, meta.imdbId) else null
+        )?.let {
+            Text(
+                text = "FilmAffinity $it",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+            )
         }
         if (ratingState.isAvailable) {
             DetailRating(

@@ -1,5 +1,10 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.features.details.filmAffinityId
+import com.nuvio.app.features.details.rememberFilmAffinity
+import androidx.compose.runtime.collectAsState
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
+
 import com.nuvio.app.controller.rememberIsControllerNavigationActive
 import com.nuvio.app.core.ui.NuvioDesktopAnimation
 import androidx.compose.animation.AnimatedVisibility
@@ -520,8 +525,13 @@ private fun HomePosterPreviewCard(
             ),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
         ) {
+            val settings by MetaScreenSettingsRepository.uiState.collectAsState()
+            val filmAffinity = rememberFilmAffinity(
+                if (settings.showOverallRatings) filmAffinityId(item.type, item.id) else null,
+                preview = true,
+            )
             Text(
-                text = item.previewMetadataLine(),
+                text = item.previewMetadataLine(filmAffinity),
                 style = MaterialTheme.typography.labelLarge,
                 color = tokens.colors.textSecondary,
                 maxLines = 1,
@@ -624,7 +634,7 @@ private fun HomePosterPreviewCard(
     }
 }
 
-private fun MetaPreview.previewMetadataLine(): String =
+private fun MetaPreview.previewMetadataLine(filmAffinity: String?): String =
     buildList {
         add(type.replaceFirstChar(Char::uppercase))
         releaseInfo
@@ -636,6 +646,7 @@ private fun MetaPreview.previewMetadataLine(): String =
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?.let { add("IMDb $it") }
+        filmAffinity?.let { add("FA $it") }
     }.joinToString(" • ")
 
 private class HomePosterPreviewPositionProvider(
