@@ -564,13 +564,7 @@ private fun DesktopHeroMetaRow(meta: MetaDetails, showOverallRatings: Boolean, s
         rememberFilmAffinity(
             if (showFilmAffinity) filmAffinityId(meta.type, meta.id, meta.imdbId) else null
         )?.let {
-            Text(
-                text = "FilmAffinity $it",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-            )
+            FilmAffinityRating(it, MaterialTheme.typography.titleSmall)
         }
         if (ratingState.isAvailable) {
             DetailRating(

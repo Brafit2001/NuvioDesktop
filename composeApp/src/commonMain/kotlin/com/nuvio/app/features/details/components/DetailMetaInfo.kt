@@ -151,12 +151,7 @@ fun DetailMetaInfo(
                     }
                 }
                 filmAffinity?.let {
-                    Text(
-                        text = "FilmAffinity $it",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                    FilmAffinityRating(it, MaterialTheme.typography.titleMedium)
                 }
                 if (ratingState.isAvailable) {
                     DetailRating(

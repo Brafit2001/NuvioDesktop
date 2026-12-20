@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.features.details.components.FilmAffinityRating
 import com.nuvio.app.features.details.filmAffinityId
 import com.nuvio.app.features.details.rememberFilmAffinity
 import androidx.compose.runtime.collectAsState
@@ -530,13 +531,22 @@ private fun HomePosterPreviewCard(
                 if (settings.showOverallRatings) filmAffinityId(item.type, item.id) else null,
                 preview = true,
             )
-            Text(
-                text = item.previewMetadataLine(filmAffinity),
-                style = MaterialTheme.typography.labelLarge,
-                color = tokens.colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+            ) {
+                Text(
+                    text = item.previewMetadataLine(),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                filmAffinity?.let {
+                    FilmAffinityRating(it, MaterialTheme.typography.labelLarge, tokens.colors.textSecondary)
+                }
+            }
 
             item.genres
                 .take(3)
@@ -634,7 +644,7 @@ private fun HomePosterPreviewCard(
     }
 }
 
-private fun MetaPreview.previewMetadataLine(filmAffinity: String?): String =
+private fun MetaPreview.previewMetadataLine(): String =
     buildList {
         add(type.replaceFirstChar(Char::uppercase))
         releaseInfo
@@ -646,7 +656,6 @@ private fun MetaPreview.previewMetadataLine(filmAffinity: String?): String =
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?.let { add("IMDb $it") }
-        filmAffinity?.let { add("FA $it") }
     }.joinToString(" • ")
 
 private class HomePosterPreviewPositionProvider(
