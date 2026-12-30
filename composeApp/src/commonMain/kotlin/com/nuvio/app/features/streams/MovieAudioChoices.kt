@@ -1,6 +1,9 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.media.rankMovieSources
+import com.nuvio.media.resolutionLabel
 import com.nuvio.app.features.debrid.DebridSettings
+import com.nuvio.app.features.debrid.DebridStreamFacts
 import com.nuvio.app.features.debrid.DebridStreamMetadata
 import com.nuvio.app.features.debrid.DebridStreamQuality
 import com.nuvio.app.features.player.countryToLanguageCode
@@ -12,7 +15,10 @@ internal data class MovieAudioChoice(
     val language: String,
     val resolution: Int,
     val streams: List<StreamItem>,
-)
+) {
+    val media get() = streams.firstOrNull()?.behaviorHints?.nuvioMedia
+    val qualityLabel get() = media.resolutionLabel(resolution)
+}
 
 private val lowQuality = setOf(
     DebridStreamQuality.CAM, DebridStreamQuality.TS, DebridStreamQuality.TC, DebridStreamQuality.SCR,
@@ -35,7 +41,8 @@ private fun readyPlaybackSources(
         activeResolverProviderId = settings.activeResolverProviderId,
     ).readyStreams
     return ready.filterNot {
-        it.shouldOpenExternally || (it.needsLocalDebridResolve && !it.isCachedDebridTorrentStream && !p2pEnabled)
+        it.behaviorHints.nuvioMedia?.cached == false || it.shouldOpenExternally ||
+            (it.needsLocalDebridResolve && !it.isCachedDebridTorrentStream && !p2pEnabled)
     }
 }
 
@@ -70,9 +77,7 @@ internal fun movieAudioChoices(
 ): List<MovieAudioChoice> {
     val ready = readyPlaybackSources(streams, settings, p2pEnabled)
     val preferences = DebridStreamMetadata.effectivePreferences(settings)
-    val ranked = ready.map { it to DebridStreamMetadata.facts(it, preferences) }
-        .sortedWith(compareBy({ it.second.quality in lowQuality }, { it.second.resolutionRank },
-            { it.second.qualityRank }, { it.first.playableDirectUrl == null }))
+    val candidates = ready.map { it to DebridStreamMetadata.facts(it, preferences) }
     val titlePattern = movieTitle.split(Regex("""[^\p{L}\d]+""")).filter(String::isNotEmpty)
         .takeIf { it.isNotEmpty() }?.let { words ->
             Regex(
@@ -80,18 +85,23 @@ internal fun movieAudioChoices(
                 RegexOption.IGNORE_CASE,
             )
         }
-    val choices = linkedMapOf<String, MutableList<StreamItem>>()
-    val resolutions = mutableMapOf<String, Int>()
-    for ((stream, facts) in ranked) {
-        for (code in stream.audioLanguages(titlePattern)) {
-            choices.getOrPut(code) {
-                resolutions[code] = facts.resolution.value
-                mutableListOf()
-            }.add(stream)
+    val choices = linkedMapOf<String, MutableList<Pair<StreamItem, DebridStreamFacts>>>()
+    for (candidate in candidates) {
+        for (code in candidate.first.audioLanguages(titlePattern)) {
+            choices.getOrPut(code) { mutableListOf() }.add(candidate)
         }
     }
-    return choices.map { (code, sources) -> MovieAudioChoice(code, resolutions.getValue(code), sources) }
-        .sortedBy { when (it.language) {
+    return choices.map { (code, sources) ->
+        val ranked = sources.rankMovieSources(
+            language = code,
+            media = { it.first.behaviorHints.nuvioMedia },
+            lowQuality = { it.second.quality in lowQuality },
+            resolutionRank = { it.second.resolutionRank },
+            qualityRank = { it.second.qualityRank },
+            indirect = { it.first.playableDirectUrl == null },
+        )
+        MovieAudioChoice(code, ranked.first().second.resolution.value, ranked.map { it.first })
+    }.sortedBy { when (it.language) {
             "en" -> 0
             "es" -> 1
             "es-419" -> 2
@@ -100,7 +110,7 @@ internal fun movieAudioChoices(
 }
 
 private val flag = Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}")
-private val subtitleSuffix = Regex("""(?i)\b(?:sub(?:s|titles?)?|subtítulos?|subtitulos?|subbed)\b.*""")
+private val subtitleSuffix = Regex("""(?i)(?:📝|\b(?:sub(?:s|titles?)?|subtítulos?|subtitulos?|subbed|vose)\b).*""")
 private val audioTag = Regex(
     """(?i)(?<![\p{L}\d])(?:es[-_](?:419|la|mx)|latino|latam|castellano|español|espanol|esp|spa|spanish|eng|english|inglés|ingles|fra|fre|french|deu|ger|german|ita|italian|jpn|japanese|rus|russian|kor|korean|hin|hindi|portuguese|pt-br|mandarin|chinese|zho|chi|pol|polish|tur|turkish|ara|arabic)(?![\p{L}\d])|\[([a-z]{2})\]""",
 )
@@ -133,6 +143,8 @@ private fun flagLanguage(value: String): String? {
 }
 
 private fun StreamItem.audioLanguages(titlePattern: Regex?): Set<String> {
+    val media = behaviorHints.nuvioMedia
+    if (media?.measured == true) return media.audio.mapNotNull(::audioCode).toSet()
     val raw = clientResolve?.stream?.raw
     val declared = raw?.parsed?.languages.orEmpty().mapNotNull(::audioCode).toSet()
     if (declared.isNotEmpty()) return declared

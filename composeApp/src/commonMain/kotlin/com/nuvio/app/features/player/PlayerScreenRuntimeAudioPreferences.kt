@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.media.spanishTrackRegion
+
 internal val PlayerScreenRuntime.contentLanguage: String?
     get() {
         val metadata = listOfNotNull(metaUiState.meta, playerMeta).filter {
@@ -22,7 +24,18 @@ internal fun movieAudioTrackIndex(tracks: List<AudioTrack>, language: String): I
     val tagged = tracks.map { track ->
         val code = normalizeLanguageCode(track.language)?.takeUnless { it == "und" || it == "unknown" }
         val identified = code ?: normalizeLanguageCode(track.label)
-        SubtitleLanguageMatching.detectTrackLanguageVariant(identified, track.label, track.id)
+        val variant = SubtitleLanguageMatching.detectTrackLanguageVariant(identified, track.label, track.id)
+        if (variant == "es" || variant.startsWith("es-")) {
+            spanishTrackRegion(track.language, track.label) ?: variant
+        } else variant
+    }
+    if (language == "es" || language == "es-419") {
+        val preferred = if (language == "es") "es-es" else language
+        val region = tagged.indexOf(preferred)
+        if (region >= 0) return tracks[region].index
+        // Explicit Latin American and European tracks are not interchangeable.
+        val generic = tagged.indexOf("es")
+        return if (generic >= 0 && language == "es") tracks[generic].index else -1
     }
     val exact = tagged.indexOf(language)
     if (exact >= 0) return tracks[exact].index

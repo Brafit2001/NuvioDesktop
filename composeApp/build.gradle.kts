@@ -1254,6 +1254,8 @@ kotlin {
     sourceSets {
         val commonMain by getting {
             kotlin.srcDir(generatedRuntimeConfigDir)
+            val media = rootProject.file("../media-info/client")
+            kotlin.srcDir(if (media.resolve("NuvioMedia.kt").isFile) media else project.file("src/standalone/media"))
         }
         androidMain {
             kotlin.srcDir("src/jvmSharedMain/kotlin")
@@ -1303,6 +1305,8 @@ kotlin {
             }
         }
         val desktopMain by getting {
+            val shared = rootProject.file("../tailnet/shared")
+            kotlin.srcDir(if (shared.resolve("Endpoint.kt").isFile) shared else project.file("src/standalone/tailnet"))
             kotlin.srcDir("src/jvmSharedMain/kotlin")
             kotlin.srcDir(fullPluginSourceDir)
             kotlin.srcDir(fullTrailerSourceDir)

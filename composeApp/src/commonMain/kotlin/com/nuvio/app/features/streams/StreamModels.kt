@@ -1,5 +1,7 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.media.NuvioMedia
+
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.servers.ServerPlaybackTarget
 import com.nuvio.app.features.usenet.UsenetRepository
@@ -230,6 +232,7 @@ fun StreamItem.isSelectableForPlayback(debridEnabled: Boolean): Boolean =
         (debridEnabled && isAddonDebridCandidate)
 
 data class StreamBehaviorHints(
+    val nuvioMedia: NuvioMedia? = null,
     val bingeGroup: String? = null,
     val notWebReady: Boolean = false,
     val videoHash: String? = null,

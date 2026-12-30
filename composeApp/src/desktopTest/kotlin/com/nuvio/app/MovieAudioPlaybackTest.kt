@@ -71,9 +71,11 @@ class MovieAudioPlaybackTest {
         val id = "quicktest$type$resume"
         val videoId = if (series) "$id:2:5" else id
         val poster = MetaPreview(id, type, "Test Movie")
+        // A saved playback session must exceed the five-minute progress threshold.
+        val position = if (resume) 321_000L else 32_100L
         val movie = StreamLaunch(
             profileId = 1, type = type, videoId = videoId, parentMetaId = id,
-            title = poster.name, manualSelection = true, resumePositionMs = 32100L,
+            title = poster.name, manualSelection = true, resumePositionMs = position,
             seasonNumber = if (series) 2 else null, episodeNumber = if (series) 5 else null,
             resumePrevious = resume,
         )
@@ -89,14 +91,14 @@ class MovieAudioPlaybackTest {
                     lastSourceUrl = "$base/small.mkv", lastAudioLanguage = if (series) null else "es",
                 )
                 WatchProgressRepository.flushPlaybackProgress(
-                    session, PlayerPlaybackSnapshot(isLoading = false, positionMs = 32100L, durationMs = 3600000L),
+                    session, PlayerPlaybackSnapshot(isLoading = false, positionMs = position, durationMs = 3600000L),
                     syncRemote = false,
                 )
                 val started = assertNotNull(poster.startedItem())
                 assertEquals(true, started.hasPlaybackToResume)
                 assertEquals(false, started.copy(isNextUp = true).hasPlaybackToResume)
                 assertEquals(videoId, started.videoId)
-                assertEquals(32100L, started.resumePositionMs)
+                assertEquals(position, started.resumePositionMs)
                 val resumeId = StreamLaunchStore.put(movie.copy(resumePositionMs = started.resumePositionMs))
                 streamId = resumeId
                 nav.navigate(StreamRoute(resumeId, movie.title))
@@ -129,7 +131,7 @@ class MovieAudioPlaybackTest {
                 assertEquals(movie.seasonNumber, player.seasonNumber)
                 assertEquals(movie.episodeNumber, player.episodeNumber)
                 if (!resume) assertEquals(listOf("$base/small.mkv"), player.quickPlayFallbacks.map { it.url })
-                assertEquals(32100L, player.initialPositionMs)
+                assertEquals(position, player.initialPositionMs)
                 assertEquals(listOf(TabsRoute, route), nav.routes)
                 assertEquals(1, requests.get())
             }

@@ -288,7 +288,9 @@ internal object DebridStreamMetadata {
     fun facts(stream: StreamItem, preferences: DebridStreamPreferences): DebridStreamFacts {
         val parsed = stream.clientResolve?.stream?.raw?.parsed
         val searchText = streamSearchText(stream)
-        val resolution = streamResolution(parsed?.resolution, parsed?.quality, searchText)
+        val resolution = stream.behaviorHints.nuvioMedia?.knownResolution?.let { pixels ->
+            DebridStreamResolution.entries.firstOrNull { it.value == pixels }
+        } ?: streamResolution(parsed?.resolution, parsed?.quality, searchText)
         val quality = streamQuality(parsed?.quality, searchText)
         val visualTags = streamVisualTags(parsed?.hdr.orEmpty(), searchText)
         val audioTags = streamAudioTags(parsed?.audio.orEmpty(), searchText)

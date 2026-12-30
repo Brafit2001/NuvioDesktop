@@ -173,12 +173,12 @@ internal fun MovieAudioPicker(
     }
     LaunchedEffect(selected) {
         val pick = selected ?: return@LaunchedEffect
-        // Give slower add-ons a short chance to improve the chosen language without blocking on them.
-        val result = withTimeoutOrNull(1500) {
+        // A measured choice is ready now. Only wait for slower add-ons on an estimate.
+        val result = if (pick.media?.measured == true) StreamsRepository.uiState.value else withTimeoutOrNull(1500) {
             StreamsRepository.uiState.first { it.requestToken != token || !it.isAnyLoading }
         } ?: StreamsRepository.uiState.value
         if (result.requestToken != token) return@LaunchedEffect onDismiss()
-        val latest = options(result).firstOrNull { it.language == pick.language }
+        val latest = if (pick.media?.measured == true) pick else options(result).firstOrNull { it.language == pick.language }
         if (latest != null && StreamsRepository.playRankedSources(token, latest.streams)) {
             handedOff = true
             onPlay(movie.copy(quickPlayLanguage = pick.language))
@@ -218,15 +218,15 @@ internal fun MovieAudioDialog(
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
             ) {
                 items(choices, key = { it.language }) { choice ->
+                    val media = choice.media
+                    val flag = movieLanguageFlag(choice.language)
+                    val name = if (choice.language == "es" && media?.castilian == true) "Castellano"
+                        else languageLabelForCode(choice.language)
                     DialogOption(
-                        text = languageLabelForCode(choice.language),
-                        description = when (choice.resolution) {
-                            0 -> null
-                            2160 -> "4K"
-                            else -> "${choice.resolution}p"
-                        },
+                        text = name,
+                        description = choice.qualityLabel,
                         selected = false, role = Role.Button, onClick = { onSelect(choice) },
-                        leading = { Text(movieLanguageFlag(choice.language), style = MaterialTheme.typography.titleLarge) },
+                        leading = { Text(flag, style = MaterialTheme.typography.titleLarge) },
                     )
                 }
             }

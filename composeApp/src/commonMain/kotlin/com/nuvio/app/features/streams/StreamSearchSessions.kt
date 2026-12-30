@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.streams_failed_to_load_scraper
 import org.jetbrains.compose.resources.getString
@@ -245,16 +246,14 @@ private fun CoroutineScope.launchStreamSearchTasks(
                 type = targets.type,
                 id = targets.videoId,
             )
-            log.d { "Fetching streams from: $url" }
-            val group = runCatchingUnlessCancelled {
-                val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
-                StreamParser.parse(
-                    payload = payload,
-                    addonName = addon.addonName,
-                    addonId = addon.addonId,
-                    addonLogo = addon.manifest.logoUrl,
-                )
-            }.fold(
+            log.d { "Fetching streams from ${addon.addonName}" }
+            suspend fun load(request: String, refresh: Boolean) = StreamParser.parse(
+                payload = fetchAddonResponseText(url = request, forceRefresh = refresh),
+                addonName = addon.addonName,
+                addonId = addon.addonId,
+                addonLogo = addon.manifest.logoUrl,
+            )
+            val group = runCatchingUnlessCancelled { load(url, forceRefresh) }.fold(
                 onSuccess = { streams ->
                     log.d { "Got ${streams.size} streams from ${addon.addonName}" }
                     AddonStreamGroup(addon.addonName, addon.addonId, streams, isLoading = false)
@@ -264,7 +263,21 @@ private fun CoroutineScope.launchStreamSearchTasks(
                     AddonStreamGroup(addon.addonName, addon.addonId, emptyList(), isLoading = false, error = error.message)
                 },
             )
-            onCompletion(StreamLoadCompletion.Addon(group.withDebridAvailability()))
+            val initial = group.withDebridAvailability()
+            val pending = initial.streams.any { it.behaviorHints.nuvioMedia?.source == "pending" }
+            onCompletion(StreamLoadCompletion.Addon(initial.copy(isLoading = pending)))
+            if (pending) {
+                // One request to the same add-on joins the server's probe. Never block the first list.
+                val update = withTimeoutOrNull(8_000L) {
+                    runCatchingUnlessCancelled {
+                        load(url + (if ('?' in url) "&" else "?") + "nuvioWait=1", true)
+                            .takeIf { items -> items.any { it.behaviorHints.nuvioMedia?.measured == true } }
+                    }.getOrNull()
+                }
+                onCompletion(StreamLoadCompletion.Addon(
+                    if (update == null) initial else group.copy(streams = update).withDebridAvailability()
+                ))
+            }
         }
     }
 

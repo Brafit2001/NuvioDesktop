@@ -2,6 +2,8 @@ package com.nuvio.app.features.player.desktop
 
 import androidx.compose.ui.graphics.Color
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.network.desktopTailnet
+import com.nuvio.app.features.addons.desktopHttpClient
 import com.nuvio.app.features.player.PlayerControlAddonSubtitleItem
 import com.nuvio.app.features.player.PlayerControlEpisodeItem
 import com.nuvio.app.features.player.PlayerControlFilterItem
@@ -389,7 +391,6 @@ internal class NativePlayerController(
                 if (!releaseRequested && pendingSource === pending) pending.onError(error.message)
                 return
             }
-        val resolvedSource = mpvPlaybackSource(pending.sourceUrl, pending.sourceAudioUrl)
 
         // Native create blocks until the player's own UI thread finishes initialising, and that
         // thread creates child windows of the AWT host, which needs the EDT to keep pumping
@@ -399,9 +400,14 @@ internal class NativePlayerController(
         val createWorker = Thread({
             try {
                 runCatching {
+                    fun resolve(url: String) =
+                        desktopTailnet?.playbackUrl(url, pending.headerLines.toHeaderMap(), desktopHttpClient) ?: url
+                    val video = resolve(pending.sourceUrl)
+                    val audio = pending.sourceAudioUrl?.takeIf { it != pending.sourceUrl }?.let(::resolve)
+                    if (releaseRequested || pendingSource !== pending) return@Thread
                     nativeCreate(
                         hostViewPtr,
-                        resolvedSource,
+                        mpvPlaybackSource(video, audio),
                         pending.headerLines.toTypedArray(),
                         pending.lavfOptions,
                         pending.playWhenReady,
@@ -445,7 +451,7 @@ internal class NativePlayerController(
                         }
                         if (!shouldConfigure) return@invokeLater
                         log.d {
-                            "attach created handle=$created source=${resolvedSource.toPlaybackLogKey()} " +
+                            "attach created handle=$created source=${pending.sourceUrl.toPlaybackLogKey()} " +
                                 "initialPositionMs=${pending.initialPositionMs}"
                         }
                         DesktopPlayerPictureInPicture.onSurfaceCreated(this)
