@@ -1,5 +1,8 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.features.details.filmAffinityId
+import com.nuvio.app.features.details.rememberFilmAffinity
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -97,7 +100,10 @@ fun DetailMetaInfo(
             ?.let(::formatOneDecimal)
         val ratingMedia = remember(meta) { meta.ratingReference() }
         val ratingState by rememberRatingState(ratingMedia)
-        val hasMetaRow = releaseLine != null ||
+        val filmAffinity = rememberFilmAffinity(
+            if (showOverallRatings) filmAffinityId(meta.type, meta.id, meta.imdbId) else null
+        )
+        val hasMetaRow = filmAffinity != null || releaseLine != null ||
             runtimeText != null ||
             ageBadge != null ||
             validImdbRating != null ||
@@ -143,6 +149,9 @@ fun DetailMetaInfo(
                             color = ImdbYellow,
                         )
                     }
+                }
+                filmAffinity?.let {
+                    FilmAffinityRating(it, MaterialTheme.typography.titleMedium)
                 }
                 if (ratingState.isAvailable) {
                     DetailRating(

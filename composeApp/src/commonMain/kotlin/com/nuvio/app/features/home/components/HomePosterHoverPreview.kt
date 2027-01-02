@@ -1,5 +1,11 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.features.details.components.FilmAffinityRating
+import com.nuvio.app.features.details.filmAffinityId
+import com.nuvio.app.features.details.rememberFilmAffinity
+import androidx.compose.runtime.collectAsState
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
+
 import com.nuvio.app.controller.rememberIsControllerNavigationActive
 import com.nuvio.app.core.ui.NuvioDesktopAnimation
 import androidx.compose.animation.AnimatedVisibility
@@ -520,13 +526,27 @@ private fun HomePosterPreviewCard(
             ),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
         ) {
-            Text(
-                text = item.previewMetadataLine(),
-                style = MaterialTheme.typography.labelLarge,
-                color = tokens.colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            val settings by MetaScreenSettingsRepository.uiState.collectAsState()
+            val filmAffinity = rememberFilmAffinity(
+                if (settings.showOverallRatings) filmAffinityId(item.type, item.id) else null,
+                preview = true,
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+            ) {
+                Text(
+                    text = item.previewMetadataLine(),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                filmAffinity?.let {
+                    FilmAffinityRating(it, MaterialTheme.typography.labelLarge, tokens.colors.textSecondary)
+                }
+            }
 
             item.genres
                 .take(3)

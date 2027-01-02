@@ -195,6 +195,10 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 """
                 |package com.nuvio.app.features.details
                 |
+                |object FilmAffinityConfig {
+                |    const val BASE_URL = "${props.getProperty("FILMAFFINITY_BASE_URL", "")}"
+                |}
+                |
                 |object ImdbEpisodeRatingsConfig {
                 |    const val IMDB_RATINGS_API_BASE_URL = "${props.getProperty("IMDB_RATINGS_API_BASE_URL", "")}" 
                 |}
@@ -1325,6 +1329,7 @@ kotlin {
                 }
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.ktor.client.cio)
+                implementation(libs.ktor.client.okhttp)
                 implementation("com.google.re2j:re2j:1.8")
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
                 implementation(libs.quickjs.kt)

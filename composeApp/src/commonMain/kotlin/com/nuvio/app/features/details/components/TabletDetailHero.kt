@@ -1,5 +1,8 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.features.details.filmAffinityId
+import com.nuvio.app.features.details.rememberFilmAffinity
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -337,7 +340,11 @@ fun TabletDetailHero(
             }
             if (showOverview) {
                 Spacer(modifier = Modifier.height(space.s20))
-                TabletHeroMetaRow(meta = meta, showImdbRating = showOverallRatings && !isMdbListActive)
+                TabletHeroMetaRow(
+                    meta = meta,
+                    showImdbRating = showOverallRatings && !isMdbListActive,
+                    showFilmAffinity = showOverallRatings,
+                )
                 AnimatedVisibility(
                     visible = isMdbListActive && meta.externalRatings.isNotEmpty(),
                     enter = fadeIn() + expandVertically(),
@@ -425,7 +432,7 @@ fun TabletDetailHero(
 }
 
 @Composable
-private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean) {
+private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean, showFilmAffinity: Boolean) {
     val colorScheme = MaterialTheme.colorScheme
     val seasonCount = remember(meta.videos) {
         meta.videos.mapNotNull { it.season }.filter { it > 0 }.toSet().size
@@ -473,6 +480,11 @@ private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean) {
                     color = ImdbYellow,
                 )
             }
+        }
+        rememberFilmAffinity(
+            if (showFilmAffinity) filmAffinityId(meta.type, meta.id, meta.imdbId) else null
+        )?.let {
+            FilmAffinityRating(it, MaterialTheme.typography.titleSmall)
         }
         if (ratingState.isAvailable) {
             DetailRating(
